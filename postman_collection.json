@@ -1,0 +1,106 @@
+{
+  "info": {
+    "name": "Qiwi Personal API Tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "QIWI_API_BASE", "value": "https://edge.qiwi.com" },
+    { "key": "QIWI_API_TOKEN", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Проверка доступности (GET /payments)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{QIWI_API_TOKEN}}" }
+        ],
+        "url": "{{QIWI_API_BASE}}/sinap/api/v2/terms/99/payments?rows=1"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+            "pm.test('Совпадает структура payments', () => {",
+            "    const json = pm.response.json();",
+            "    pm.expect(json).to.have.keys(['data','next']);",
+            "});"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "2. Проверка баланса (GET /funding-sources)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{QIWI_API_TOKEN}}" }
+        ],
+        "url": "{{QIWI_API_BASE}}/funding-sources/v2/persons/{{WALLET}}/accounts"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "const accounts = pm.response.json().accounts;",
+            "pm.test('Баланс всех кошельков > 0', () => {",
+            "  accounts.forEach(a => pm.expect(a.balance.balance).to.be.above(0));",
+            "});"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "3. Создание платежа на 1₽ (POST /payments)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{QIWI_API_TOKEN}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"test-{{timestamp}}\",\n  \"sum\": { \"amount\": 1.00, \"currency\": \"643\" },\n  \"paymentMethod\": {\"type\": \"Account\",\"accountId\": \"643\"},\n  \"fields\": {\"account\": \"+79990000000\"}\n}"
+        },
+        "url": "{{QIWI_API_BASE}}/sinap/api/v2/terms/99/payments"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "const json = pm.response.json();",
+            "pm.test('Успешный ответ 200', () => pm.response.to.have.status(200));",
+            "pm.test('В ответе есть paymentId', () => pm.expect(json.data.paymentId).to.be.a('string'));"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "4. Исполнение платежа (POST /payments/{id}/process)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{QIWI_API_TOKEN}}" }
+        ],
+        "url": "{{QIWI_API_BASE}}/sinap/api/v2/terms/99/payments/{{paymentId}}/process"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+            "pm.test('Статус платежа PAID', () => {",
+            "  const status = pm.response.json().data.status;",
+            "  pm.expect(status).to.eql('PAID');",
+            "});"
+          ]
+        }
+      }]
+    }
+  ]
+}
